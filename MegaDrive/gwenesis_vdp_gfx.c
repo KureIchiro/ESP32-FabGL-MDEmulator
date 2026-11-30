@@ -1430,6 +1430,17 @@ static void md_render_line(int line)
   if (REG0_DISABLE_DISPLAY)
     return;
 
+  /* 2026-11-30 (GPLv3 section 5a) MegaDrive for TTGO VGA32: while the display is off (register 1 bit 6 = 0) the line
+     shows only the background colour (register 7), as on the real VDP. The planes and sprites were drawn before, so
+     screen changes (OutRun and others turn the display off while they rewrite VRAM) showed half-written pictures. */
+  if (!REG1_DISP_ENABLED) {
+    const uint8_t c = md_cur->pix[gwenesis_vdp_regs[7] & 0x3F];
+    const uint32_t w = md_quad(c, c, c, c);
+    uint32_t *const d0 = row + xofs / 4;
+    for (int k = 0; k < screen_width / 4; k++) d0[k] = w;
+    return;
+  }
+
   uint8_t *pb = &render_buffer[PIX_OVERFLOW];
   uint8_t *ps = &sprite_buffer[PIX_OVERFLOW];
 
