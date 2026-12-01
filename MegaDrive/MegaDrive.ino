@@ -6,14 +6,17 @@
  * 【クレジットと謝辞】
  *  - エミュレーションのコア: bzhxx 氏の Gwenesis(ソースのファイルは GPLv3 以降。出元: https://github.com/bzhxx/gwenesis)。
  *    Retro-Gamer(GPLv3)に入っていたものを使い、下の「変更」のとおり手を入れている
- *  - 68000 CPU コア: Karl Stenerud 氏の Musashi(MIT ライセンス。出元: https://github.com/kstenerud/Musashi)。
- *    68000 用に設定・生成して手を入れている(md_m68k.c・md_m68k.h。下の「変更」)
+ *  - 68000 CPU コア: m68kcore(このシリーズのために 68000 の資料から新しく書いたもの。MIT ライセンス。m68kcore.c・
+ *    m68kcore.h)。結果の基準は Karl Stenerud 氏の Musashi(MIT ライセンス。出元: https://github.com/kstenerud/Musashi)。
+ *    比べる用に Musashi も入れてある(md_m68k.h の MD_M68K_CORE 0。68000 用に設定・生成して手を入れている:
+ *    md_m68k.c・md_m68k.h。下の「変更」)
  *  - Z80 CPU コア: z80core(このシリーズのために新しく書いたもの。MIT ライセンス。z80core.c・z80core.h)
  *  - FM 音源: PC-88 版の YM2203/OPNA の FM(ym2203.cpp)を YM2612 として使う
  *  - グラフィック/オーディオエンジン: Fabrizio Di Vittorio 氏による FabGL(GPLv3)
  *
  * 【ライセンス】GPLv3(LICENSE)。Gwenesis・FabGL と同じく、このスケッチ全体を GPLv3 で配る
- *  (Musashi のファイル(m68k.h・m68kconf.h・m68kcpu.c/.h・m68kops.c/.h)と z80core は MIT ライセンスの表示をそのまま残す)。
+ *  (m68kcore・Musashi のファイル(m68k.h・m68kconf.h・m68kcpu.c/.h・m68kops.c/.h)・z80core は MIT ライセンスの表示を
+ *  そのまま残す)。
  *
  * 【変更(GPLv3 第 5 条 a)】2026-11-12 Gwenesis を TTGO VGA32 用のスケッチにした。
  *  ・画面: VDP の 1 ラインを FabGL の VGA の行バッファへ直接書く(gwenesis_vdp_gfx.c の gwenesis_vdp_render_line)。
@@ -118,6 +121,13 @@
  *    マーベルランドのデモプレイのあと真っ黒になって止まっていた
  *  ・縦が倍の解像度のインターレースのモード(448 ライン)を、1 ラインおき(1 フィールド)で描く(gwenesis_vdp_gfx.c。
  *    今までは何も描かなかった)。ソニック2のタイトルのあとの 2 人対戦のデモが真っ黒だった
+ *  2026-12-01 変えた。
+ *  ・68000 を自作の m68kcore(m68kcore.c / m68kcore.h、MIT。md_m68kcore.c がつなぎ)に替えた。結果は Musashi と同じ
+ *    (PC で全命令と 21 本のゲームの画面・音を比べた)。速さの段階は m68kcore_config.h の MD_M68K_STEP(既定 2)。
+ *    実機の 68000 の時間は Musashi より TF4 で約 18%、アウトランで約 25% 少ない。Musashi は md_m68k.h の
+ *    MD_M68K_CORE 0 で戻せる(比べる用に残してある)
+ *  ・FabGL の vgacontroller.cpp も差し替える(fabgl_patch。描画の関数を IRAM から出せるようにした。このスケッチは
+ *    build_opt.h の -DFABGL_VGA_DRAW_ATTR= でフラッシュに置き、空いた IRAM を 68000 の命令の処理に使う)
  *  2026-11-30 直した。
  *  ・画面の表示が切られている間(reg1 bit6 = 0)は、ラインを背景色で塗る(gwenesis_vdp_gfx.c。実機と同じ)。今までは
  *    面とスプライトを描いていたので、アウトランなどの画面の切り替えで、VRAM を書き換えている途中の絵が 0.5 秒ほど出ていた

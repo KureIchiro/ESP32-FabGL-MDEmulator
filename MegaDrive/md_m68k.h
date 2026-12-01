@@ -8,6 +8,14 @@
  * ============================================================================ */
 #ifndef MD_M68K_H
 #define MD_M68K_H
+#ifndef MD_M68K_CORE
+#define MD_M68K_CORE 1
+#endif
+#if MD_M68K_CORE
+#include "m68kcore_config.h"
+#else
+#define MD_M68K_STEP 0
+#endif
 
 #ifndef MD_M68K_IRAM_SET
 #define MD_M68K_IRAM_SET 1

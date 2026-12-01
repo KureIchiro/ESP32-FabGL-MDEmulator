@@ -1,11 +1,5 @@
-/* ============================================================================
- *  md_m68k.c - 2026-11-20 MegaDrive for TTGO VGA32: the Mega Drive side of the Musashi 68000 core
- *   - m68k_run(): Gwenesis runs the 68000 up to a time in master clocks (68000 clock x 7)
- *   - interrupt level bits added for the H-INT (m68k_update_irq)
- *   - the wait-loop fast-forward (MD_WAITSKIP)
- *   - save / load of the CPU state (gwenesis_savestate)
- *  GPLv3 (part of this sketch, LICENSE). Musashi's own files (m68k.h, m68kconf.h, m68kcpu.c/.h, m68kops.c/.h) are under the MIT license.
- * ============================================================================ */
+#include "md_m68k.h"
+#if !MD_M68K_CORE
 #pragma GCC optimize("O3")
 #include "m68kcpu.h"
 #include "gwenesis_savestate.h"
@@ -271,3 +265,5 @@ void gwenesis_m68k_load_state(void)
   CPU_INT_LEVEL = saveGwenesisStateGet(state, "m68k_int_level");
   CPU_STOPPED = saveGwenesisStateGet(state, "m68k_stopped");
 }
+
+#endif

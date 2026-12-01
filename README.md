@@ -12,20 +12,20 @@ It uses the same setup as the other emulators in this collection: ROM list at st
 
 ## Credits & License
 
-- **Emulation core**: Gwenesis by bzhxx (https://github.com/bzhxx/gwenesis; its source files are GPLv3 or later), as included in Retro-Gamer (GPLv3). Modified as listed in the header of `MegaDrive.ino` (changes dated 2026-11-12 to 2026-11-26).
-- **68000 CPU core**: Musashi by Karl Stenerud (MIT License, https://github.com/kstenerud/Musashi), configured and generated for the 68000 and modified as listed in the header of `MegaDrive.ino` (2026-11-20 to 2026-11-26: tables made on a PC, two-level dispatch, handlers that return their clocks).
+- **Emulation core**: Gwenesis by bzhxx (https://github.com/bzhxx/gwenesis; its source files are GPLv3 or later), as included in Retro-Gamer (GPLv3). Modified as listed in the header of `MegaDrive.ino` (changes dated 2026-11-12 to 2026-12-01).
+- **68000 CPU core**: m68kcore, written for this collection from the 68000 documentation (MIT License, Copyright Kure Ichiro; `m68kcore.c` / `m68kcore.h`). Its results (flags and clock counts) follow Musashi by Karl Stenerud (MIT License, https://github.com/kstenerud/Musashi), which was the reference in the tests. Musashi is still included for comparison (`MD_M68K_CORE 0` in `md_m68k.h`), configured and generated for the 68000 and modified as listed in the header of `MegaDrive.ino`.
 - **Z80 CPU core**: z80core, written for this collection from the Z80 documentation (MIT License, Copyright Kure Ichiro; `z80core.c` / `z80core.h`).
 - **FM sound**: the YM2203/OPNA FM code of the PC-8801 emulator in this collection, used as the YM2612.
 - **Graphics/audio engine**: FabGL by Fabrizio Di Vittorio (GPLv3).
 
-Like Gwenesis and FabGL, this sketch as a whole is distributed under the GPLv3 (`LICENSE`), with its full source. The Musashi files and z80core keep their MIT license notice.
+Like Gwenesis and FabGL, this sketch as a whole is distributed under the GPLv3 (`LICENSE`), with its full source. m68kcore, the Musashi files and z80core keep their MIT license notice.
 
 ---
 
 ## 🛠️ Environment & Build Settings
 
 - **Board Manager**: ESP32 by Espressif Systems (**v2.0.5 Recommended**)
-- **Library**: FabGL v1.0.9, **with one file replaced** (required): copy `fabgl_patch/displaycontroller.cpp` over `FabGL/src/displaycontroller.cpp` in your Arduino libraries folder. The stock FabGL keeps its drawing routines in the ESP32's internal instruction RAM (IRAM), and with them this sketch does not fit (the link fails with "iram0_0_seg overflowed"). The patched file only keeps those routines in flash instead (about 8 KB of IRAM freed); nothing else changes, and other FabGL sketches keep working. It is the same file as in the MZ-2500 sketch and stays under FabGL's GPL v3 license (see `fabgl_patch/LICENSE`).
+- **Library**: FabGL v1.0.9, **with two files replaced** (required): in your Arduino libraries folder, copy `fabgl_patch/displaycontroller.cpp` over `FabGL/src/displaycontroller.cpp` and `fabgl_patch/vgacontroller.cpp` over `FabGL/src/dispdrivers/vgacontroller.cpp`. The stock FabGL keeps its drawing routines in the ESP32's internal instruction RAM (IRAM), and with them this sketch does not fit (the link fails with "iram0_0_seg overflowed"). The patched `displaycontroller.cpp` keeps its routines in flash (the same file as in the MZ-2500 sketch). The patched `vgacontroller.cpp` keeps its routines in IRAM as before, unless a sketch defines `FABGL_VGA_DRAW_ATTR` empty: this sketch does so in `build_opt.h` (keep that file in the sketch folder) and uses the freed IRAM for the 68000. Nothing else changes, and other FabGL sketches keep working. Both files stay under FabGL's GPL v3 license (see `fabgl_patch/LICENSE`).
 - **Board**: `ESP32 Dev Module` (TTGO VGA32)
 - **PSRAM** (ON = `"Enabled"`, OFF = `"Disabled"`): With PSRAM ON, a software workaround for the chip errata (Espressif errata CPU-3.9) is built in, and the speed drops by about 20%. With PSRAM OFF, the sketch enables PSRAM by itself and the software workaround is not built in. However, this causes failures unless the ESP32 is chip revision 3 or later, so on any other revision a PSRAM OFF build is made not to start. This emulator is heavy, so an ESP32 of revision 3 or later with PSRAM OFF is recommended; with PSRAM ON it runs, but slower.
 - **Partition Scheme**: the default is fine (the program is about 1 MB).
@@ -67,11 +67,11 @@ Like Gwenesis and FabGL, this sketch as a whole is distributed under the GPLv3 (
 - **Picture**: each VDP line is written straight into FabGL's VGA line buffer (320×240, double-scanned to 640×480 at 59.94 Hz); there is no frame buffer and no copy. Each frame starts at the VGA vertical blank, so the picture does not tear. When a frame starts late, its drawing is skipped (at most two frames in a row). The lines are drawn on the other CPU core (the one that runs `loop()`, together with the sound): the emulation copies the VDP state a line needs (up to 32 lines are queued) and goes on without waiting for each line to be drawn. A VRAM or sprite-table change can show up to 32 lines early.
 - **Colours**: the VGA output of the TTGO VGA32 has 2 bits per colour (64 colours); the Mega Drive's 3 bits per colour are reduced to the top 2.
 - **Sound**: the YM2612 (FM 6 channels + DAC) and the SN76489 are generated at 16384 Hz on the other CPU core. The emulation only queues the register writes with their time; the YM2612 timers run on the emulation side.
-- **Memory**: VRAM, Z80 RAM, the 68000 dispatch table and 68000 RAM are put in the ESP32's internal RAM in this order (whatever does not fit goes to PSRAM, or stays in flash for the table). The ROM is in PSRAM.
-- **68000**: Musashi set up for the 68000 only, with the same results as Musashi. Each instruction finds its handler in a two-level table (about 21 KB, copied to internal RAM at start) instead of Musashi's 64K-entry table in flash, and the handler returns its clock count (no cycle table is read). The handlers run most often, chosen from a profile of many games, run from the ESP32's internal instruction RAM (IRAM): about 93% of the executed instructions. ROM and 68000 RAM are read and written without a function call. Short wait loops that only poll the VDP status or memory are fast-forwarded to the end of the current line slice, with the same result as running them.
+- **Memory**: VRAM, Z80 RAM and 68000 RAM are put in the ESP32's internal RAM in this order (whatever does not fit goes to PSRAM). The ROM is in PSRAM.
+- **68000**: m68kcore runs the instructions in one loop with the program counter, the clock count and the opcode in local variables, and finds each handler through a two-level table. The handlers run most often (chosen from the instruction counts of 20 games; a smaller set in the PSRAM build with the errata workaround) are inside that loop in the ESP32's internal instruction RAM (IRAM): about 97% of the executed instructions. The interrupt / exception / status-register helpers and the bus functions are in IRAM too, and the loop's tables in internal RAM. ROM and 68000 RAM are read and written through page pointers without a function call. Short wait loops that only poll the VDP status or memory are fast-forwarded to the end of the current line slice, with the same result as running them.
 - **Z80**: z80core, written for this collection (the undocumented instructions and flags included). Its main loop runs from IRAM, the interrupt check runs only when something may have changed it, and the Z80 RAM is read and written without a function call.
 - **Interrupts**: the vertical interrupt is raised 788 master clocks into the first blanking line, so a line interrupt at the end of the last visible line is taken first (as on the real machine). From the start of that line until the interrupt, the status register already shows the vertical interrupt flag. The line interrupt counter counts when each line is entered (so a handler reads the V counter of the line it is entering), and each line is drawn with the VDP state at the start of that line. A line interrupt that is pending while the game turns line interrupts off is taken when they are turned on again. The Z80's vertical interrupt stays asserted until the Z80 takes it.
-- **Build switches**: the speed-ups and the interrupt timings above can be switched back at the top of `md_m68k.h` (MD_M68K_*, MD_WAITSKIP) and `MegaDrive.ino` / `gwenesis_vdp.h` (MD_HINT_*, MD_CAPTURE_EARLY, MD_VINT_DELAY, MD_VINT_FLAG). The defaults are recommended.
+- **Build switches**: the speed-ups and the interrupt timings above can be switched back at the top of `md_m68k.h` (MD_M68K_CORE: 0 = Musashi; MD_WAITSKIP), `m68kcore_config.h` (MD_M68K_STEP: the speed steps of m68kcore) and `MegaDrive.ino` / `gwenesis_vdp.h` (MD_HINT_*, MD_CAPTURE_EARLY, MD_VINT_DELAY, MD_VINT_FLAG). The defaults are recommended.
 
 ## Known limitations
 
@@ -98,20 +98,20 @@ LILYGO TTGO VGA32(ESP32 + FabGL)用のメガドライブ / GENESIS のエミュ�
 
 ## クレジットとライセンス
 
-- **エミュレーションのコア**: bzhxx さんの Gwenesis(https://github.com/bzhxx/gwenesis。ソースのファイルは GPLv3 以降)。Retro-Gamer(GPLv3)に入っていたものを使い、`MegaDrive.ino` の先頭に書いたとおりに変えています(2026-11-12〜2026-11-26 の変更)。
-- **68000 CPU コア**: Karl Stenerud さんの Musashi(MIT ライセンス、https://github.com/kstenerud/Musashi)。68000 用に設定・生成し、`MegaDrive.ino` の先頭に書いたとおりに変えています(2026-11-20〜2026-11-26: PC で作った表、2 段の振り分け、クロック数を返す命令の処理)。
+- **エミュレーションのコア**: bzhxx さんの Gwenesis(https://github.com/bzhxx/gwenesis。ソースのファイルは GPLv3 以降)。Retro-Gamer(GPLv3)に入っていたものを使い、`MegaDrive.ino` の先頭に書いたとおりに変えています(2026-11-12〜2026-12-01 の変更)。
+- **68000 CPU コア**: m68kcore。このシリーズのために 68000 の資料から新しく書いたものです(MIT ライセンス、Copyright Kure Ichiro。`m68kcore.c`・`m68kcore.h`)。結果(フラグとクロック数)は、テストで基準にした Karl Stenerud さんの Musashi(MIT ライセンス、https://github.com/kstenerud/Musashi)と同じです。比べる用に Musashi も入れてあります(`md_m68k.h` の `MD_M68K_CORE 0`。68000 用に設定・生成し、`MegaDrive.ino` の先頭に書いたとおりに変えています)。
 - **Z80 CPU コア**: z80core。このシリーズのために Z80 の資料から新しく書いたものです(MIT ライセンス、Copyright Kure Ichiro。`z80core.c`・`z80core.h`)。
 - **FM 音源**: このシリーズの PC-8801 版の YM2203/OPNA の FM を YM2612 として使っています。
 - **グラフィック/オーディオエンジン**: Fabrizio Di Vittorio さんの FabGL(GPLv3)。
 
-Gwenesis・FabGL と同じく、このスケッチ全体を GPLv3 で、ソースごと配ります(`LICENSE`)。Musashi のファイルと z80core には MIT ライセンスの表示をそのまま残しています。
+Gwenesis・FabGL と同じく、このスケッチ全体を GPLv3 で、ソースごと配ります(`LICENSE`)。m68kcore・Musashi のファイル・z80core には MIT ライセンスの表示をそのまま残しています。
 
 ---
 
 ## 🛠️ 開発環境とビルド設定
 
 - **ボードマネージャ**: ESP32 by Espressif Systems(**v2.0.5 推奨**)
-- **ライブラリ**: FabGL v1.0.9。**ファイルを 1 つ差し替えてください**(必須): Arduino のライブラリのフォルダの `FabGL/src/displaycontroller.cpp` を、`fabgl_patch/displaycontroller.cpp` で上書きします。元の FabGL は描画の処理を ESP32 の内部の命令 RAM(IRAM)に置くため、そのままではこのスケッチが入りません(リンクで「iram0_0_seg overflowed」になります)。差し替えたファイルはその処理をフラッシュに置くだけで(IRAM が約 8KB 空きます)、ほかは何も変わらず、ほかの FabGL のスケッチもそのまま動きます。MZ-2500 版と同じファイルで、ライセンスは FabGL と同じ GPL v3 です(`fabgl_patch/LICENSE`)。
+- **ライブラリ**: FabGL v1.0.9。**ファイルを 2 つ差し替えてください**(必須): Arduino のライブラリのフォルダの `FabGL/src/displaycontroller.cpp` を `fabgl_patch/displaycontroller.cpp` で、`FabGL/src/dispdrivers/vgacontroller.cpp` を `fabgl_patch/vgacontroller.cpp` で上書きします。元の FabGL は描画の処理を ESP32 の内部の命令 RAM(IRAM)に置くため、そのままではこのスケッチが入りません(リンクで「iram0_0_seg overflowed」になります)。差し替えた `displaycontroller.cpp` はその処理をフラッシュに置きます(MZ-2500 版と同じファイル)。差し替えた `vgacontroller.cpp` は、スケッチが `FABGL_VGA_DRAW_ATTR` を空に定義したときだけ処理をフラッシュに置きます(定義しなければ元のとおり IRAM)。このスケッチは `build_opt.h` でそう定義して(スケッチのフォルダから消さないでください)、空いた IRAM を 68000 に使います。ほかは何も変わらず、ほかの FabGL のスケッチもそのまま動きます。ライセンスはどちらも FabGL と同じ GPL v3 です(`fabgl_patch/LICENSE`)。
 - **ボード**: `ESP32 Dev Module`(TTGO VGA32)
 - **PSRAM**（ON = `"Enabled"`、OFF = `"Disabled"`）: PSRAMをONにするとソフトでのエラッタ対策が入り、20%程度速度が低下します。PSRAMをOFFにするとソフトでPSRAMを有効にし、ソフトでのエラッタ対策は入りません。但し、ESP32のリビジョンが3以降でないと不具合が発生するため、それ以外のリビジョンでPSRAMをOFFにしても起動しなくしてあります。このエミュレータは処理が重いので、リビジョン3以降のESP32でPSRAMをOFFにすることをお勧めします(ONでも動きますが、遅くなります)。
 - **Partition Scheme**: 既定のままでかまいません(プログラムは約 1MB)。
@@ -153,11 +153,11 @@ Gwenesis・FabGL と同じく、このスケッチ全体を GPLv3 で、ソー�
 - **画面**: VDP の 1 ラインを FabGL の VGA の行バッファへ直接書きます(320×240 を縦横 2 倍にして 640×480・59.94Hz で出す)。画面全体のバッファも写しもありません。フレームは VGA の垂直帰線で始めるので、絵が裂けません。予定より遅れて始まったフレームは描画を間引きます(続けて飛ばすのは 2 フレームまで)。ラインはもう一方の CPU コア(`loop()` のコア。音と同じ)で描きます。エミュレーションはそのラインが使う VDP の状態を写して(32 ライン分までためる)、1 ラインずつ描き終わりを待たずに先へ進みます。VRAM・スプライトの表の変化が最大 32 ライン早く出ることがあります。
 - **色**: TTGO VGA32 の VGA は 1 色 2 ビット(64 色)なので、メガドライブの 1 色 3 ビットの上の 2 ビットを使います。
 - **音**: YM2612(FM 6 チャンネル + DAC)と SN76489 は、もう一方の CPU コアで 16384Hz で作ります。エミュレーション側はレジスタの書き込みを時刻付きで積むだけで、YM2612 のタイマーはエミュレーション側で数えます。
-- **メモリ**: VRAM・Z80 の RAM・68000 の命令の振り分け表・68000 の RAM を、この順に ESP32 の内部 RAM に置きます(入らないものは PSRAM。振り分け表はフラッシュのまま)。ROM は PSRAM です。
-- **68000**: Musashi を 68000 だけの設定にしています(結果は Musashi と同じ)。命令の処理は、フラッシュにある Musashi の 6 万 5 千項目の表ではなく、2 段の表(約 21KB。起動時に内部 RAM へ写す)で探します。命令の処理は自分のクロック数を返すので、クロック数の表も読みません。多くのゲームで数えて実行回数の多かった命令の処理は、ESP32 の内部の命令用 RAM(IRAM)で動かします(実行される命令の約 93%)。ROM と 68000 の RAM の読み書きは関数を呼ばずにその場でします。VDP の状態やメモリを読んで待つだけの短いループは、そのラインの区切りまで早送りします(結果は早送りしないときと同じ)。
+- **メモリ**: VRAM・Z80 の RAM・68000 の RAM を、この順に ESP32 の内部 RAM に置きます(入らないものは PSRAM)。ROM は PSRAM です。
+- **68000**: m68kcore は、プログラムカウンタ・クロック数・命令をローカル変数に置いた 1 つのループで命令を実行し、命令の処理は 2 段の表で探します。実行回数の多い命令の処理(20 本のゲームで数えて選んだもの。PSRAM のエラッタ対策を入れたビルドでは少なめ)は、そのループの中にあって ESP32 の内部の命令用 RAM(IRAM)で動きます(実行される命令の約 97%)。割り込み・例外・ステータスレジスタの処理とバスの関数も IRAM、ループが読む表は内部 RAM です。ROM と 68000 の RAM の読み書きは、ページのポインタで関数を呼ばずにします。VDP の状態やメモリを読んで待つだけの短いループは、そのラインの区切りまで早送りします(結果は早送りしないときと同じ)。
 - **Z80**: このシリーズのために書いた z80core です(非公開の命令やフラグも扱います)。実行の本体は IRAM で動かし、割り込みの確認は変わりうるときだけにし、Z80 の RAM の読み書きは関数を呼ばずにその場でします。
 - **割り込み**: V 割り込みは帰線期間の最初のラインに入って 788 マスタークロック後に出すので、最後の表示ラインの H 割り込みが先に受け付けられます(実機と同じ順)。そのラインの始めから V 割り込みまでの間も、状態レジスタの V 割り込みの印は立っています。H 割り込みは各ラインに入るときに数え(処理の中で読む V カウンタは、入るラインの番号になります)、各ラインはそのラインの始めの VDP の状態で描きます。H 割り込みが受け付けられる前にゲームが H 割り込みを無効にした場合は、有効に戻したときに受け付けます。Z80 の V 割り込みは、Z80 が受け付けるまで出したままにします。
-- **ビルドスイッチ**: 上の高速化と割り込みのタイミングは、`md_m68k.h`(MD_M68K_…、MD_WAITSKIP)と `MegaDrive.ino` / `gwenesis_vdp.h`(MD_HINT_…、MD_CAPTURE_EARLY、MD_VINT_DELAY、MD_VINT_FLAG)の先頭で前の作りに戻せます。既定のままをお勧めします。
+- **ビルドスイッチ**: 上の高速化と割り込みのタイミングは、`md_m68k.h`(MD_M68K_CORE: 0 = Musashi、MD_WAITSKIP)、`m68kcore_config.h`(MD_M68K_STEP: m68kcore の速さの段階)と `MegaDrive.ino` / `gwenesis_vdp.h`(MD_HINT_…、MD_CAPTURE_EARLY、MD_VINT_DELAY、MD_VINT_FLAG)の先頭で前の作りに戻せます。既定のままをお勧めします。
 
 ## できないこと
 
