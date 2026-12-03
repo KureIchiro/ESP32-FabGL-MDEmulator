@@ -3,6 +3,8 @@
 A Mega Drive / Genesis emulator for the LILYGO TTGO VGA32 (ESP32 + FabGL), based on Gwenesis by bzhxx.
 Technical notes (how it runs, build switches) are in `TECHNICAL.md`.
 
+[![ESP32 + FabGL + TTGO VGA32 + Mega Drive = ThunderForce3!!](https://img.youtube.com/vi/QP0EGrqoejI/0.jpg)](https://www.youtube.com/watch?v=QP0EGrqoejI)
+
 > ⚠️ **Notice Regarding Development & Licenses**
 >
 > Most of the main source code is built and modified based on AI-generated code. Therefore, the developer does not completely grasp all internal logic and cannot answer detailed questions regarding source code specifications. Thank you for your understanding.
