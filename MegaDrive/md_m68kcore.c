@@ -1,15 +1,14 @@
 /* ============================================================================
  *  md_m68kcore.c - 2026-11-27 MegaDrive for TTGO VGA32: the Mega Drive side of the m68kcore 68000 core
- *  (MD_M68K_CORE 1; the same functions as md_m68k.c + Musashi give the rest of the sketch)
+ *  (2026-12-03: the only 68000 core; Musashi and md_m68k.c were taken out)
  *   - m68k_run(): Gwenesis runs the 68000 up to a time in master clocks (68000 clock x 7)
  *   - the memory map: ROM and 68000 RAM as pages, everything else through the Gwenesis bus functions
  *   - interrupt level bits added for the H-INT (m68k_update_irq)
  *   - the wait-loop fast-forward (MD_WAITSKIP, the m68kcore branch hook)
- *   - save / load of the CPU state (gwenesis_savestate; the same keys as with Musashi)
+ *   - save / load of the CPU state (gwenesis_savestate; the same keys as the Musashi version had)
  *  GPLv3 (part of this sketch, LICENSE). m68kcore.c / m68kcore.h are under the MIT license.
  * ============================================================================ */
 #include "m68k.h"
-#if MD_M68K_CORE
 #pragma GCC optimize("O3")
 #include "m68kcore.h"
 #include "m68kcore_config.h"
@@ -67,7 +66,6 @@ void m68k_init(void)
   md_cpu.write8 = b_wr8; md_cpu.write16 = b_wr16; md_cpu.write32 = b_wr32;
   md_cpu.int_ack = b_ack;
 }
-void m68k_set_cpu_type(unsigned int cpu_type) { (void)cpu_type; }
 void m68k_pulse_reset(void)
 {
   md_map();
@@ -76,8 +74,6 @@ void m68k_pulse_reset(void)
 void m68k_set_int_ack_callback(int (*callback)(int int_level)) { md_ack = callback; }
 void m68k_set_irq(unsigned int int_level) { m68kcore_set_irq(&md_cpu, (int)int_level); }
 void m68k_update_irq(unsigned int mask) { md_cpu.ipl |= (int)mask; }
-unsigned int md_m68k_disp_bytes(void) { return 0; }
-void md_m68k_disp_set(void *mem) { (void)mem; }
 
 #if MD_WAITSKIP
 static uint ws_slice;
@@ -358,4 +354,3 @@ void gwenesis_m68k_load_state(void)
   md_cpu.stopped = (uint8_t)saveGwenesisStateGet(state, "m68k_stopped");
   md_cpu.nmi_pending = 0;
 }
-#endif

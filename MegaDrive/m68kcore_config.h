@@ -1,4 +1,4 @@
-/* m68kcore_config.h - the Mega Drive sketch's settings for m68kcore (MD_M68K_CORE 1) */
+/* m68kcore_config.h - the Mega Drive sketch's settings for m68kcore */
 #ifndef M68KCORE_CONFIG_H
 #define M68KCORE_CONFIG_H
 #include <stdint.h>

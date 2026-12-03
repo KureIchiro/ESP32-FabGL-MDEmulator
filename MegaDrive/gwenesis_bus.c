@@ -242,7 +242,6 @@ void power_on() {
   //m68k_set_cpu_type(M68K_CPU_TYPE_68000);
   // Initialize M68K CPU
   m68k_init();
-  m68k_set_cpu_type(M68K_CPU_TYPE_68000);
   // Initialize Z80 CPU
   z80_start();
   // Initialize YM2612 chip

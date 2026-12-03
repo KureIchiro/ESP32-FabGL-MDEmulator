@@ -79,8 +79,8 @@ enum { PIX_OVERFLOW = 32 };
  * with the next line, VRAM and the sprite table are read as they are at that moment (a change made
  * during the next line can show one line early).
  * Below, gwenesis_vdp_regs and VSRAM mean the copy (see MD_LS_ON / MD_LS_OFF).
- * 2026-11-18: the copies are kept in a ring of MD_RENDER_RING entries (gwenesis_vdp.h), so the sketch can let
- * the emulation run up to MD_RENDER_RING lines ahead of the drawing; md_cur is the entry being drawn.
+ * 2026-11-18: the copies are kept in a ring of entries (MD_RENDER_RING in the sketch), so the sketch can let
+ * the emulation run up to that many lines ahead of the drawing; md_cur is the entry being drawn.
  * -------------------------------------------------------------------------- */
 typedef struct {
   uint8_t regs[REG_SIZE];
@@ -91,11 +91,51 @@ typedef struct {
 } md_line_state_t;
 static md_line_state_t md_ring0;
 static md_line_state_t *md_ring = &md_ring0;
-static md_line_state_t *md_cur = &md_ring0;
 
-/* 2026-11-18 (GPLv3 section 5a) MegaDrive for TTGO VGA32: 4-byte aligned (MD_OUT_WORD reads 4 dots at a time) */
-static uint8_t render_buffer[SCREEN_WIDTH + PIX_OVERFLOW*2] __attribute__((aligned(4)));
-static uint8_t sprite_buffer[SCREEN_WIDTH + PIX_OVERFLOW*2] __attribute__((aligned(4)));
+/* 2026-12-01 (GPLv3 section 5a) MegaDrive for TTGO VGA32: the working state of the line drawing is kept per drawing
+ * context, so that two CPU cores can draw lines at the same time (MD_RENDER_SHARE in the sketch: context 0 = the core
+ * of loop(), 1 = the emulation core). Each drawing function gets its context R; the names the drawing code uses (the
+ * line buffers, the values worked out from registers 3/12/16/17, the sprite list, the line state being drawn) are
+ * macros for the fields of R. Shared by the contexts: VRAM, SAT_CACHE, planeb_lut (made before any line is drawn) and
+ * sprite_overflow (a line reads it for the sprite masking of the line before: with two cores drawing, that line may
+ * still be being drawn on the other core; it only matters for a sprite at X = 0 right after a sprite overflow).
+ * 2026-11-18: the line buffers are 4-byte aligned (MD_OUT_WORD reads 4 dots at a time) */
+typedef struct {
+  md_line_state_t *x_cur;
+  uint8_t x_rb[SCREEN_WIDTH + PIX_OVERFLOW*2] __attribute__((aligned(4)));
+  uint8_t x_sb[SCREEN_WIDTH + PIX_OVERFLOW*2] __attribute__((aligned(4)));
+  int x_base_w, x_PlanA_firstcol, x_PlanA_lastcol, x_Window_firstcol, x_Window_lastcol;
+  uint16_t x_ntwidth_x2, x_ntw_mask, x_nth_mask;
+  uint8_t x_cfg_r3, x_cfg_r12, x_cfg_r16, x_cfg_r17;
+  uint32_t x_spr_gen;
+  int x_spr_size, x_spr_n;
+  int16_t x_spr_y0[80];
+  uint8_t x_spr_sh[80], x_spr_idx[80];
+} md_rctx_t;
+#define MD_RCTX_INIT { .x_cur = &md_ring0, .x_cfg_r3 = 0xFF, .x_cfg_r12 = 0xFF, .x_cfg_r16 = 0xFF, .x_cfg_r17 = 0xFF, \
+                       .x_spr_size = -1 }
+static md_rctx_t md_rctx[2] = { MD_RCTX_INIT, MD_RCTX_INIT };
+#define md_cur          (R->x_cur)
+#define render_buffer   (R->x_rb)
+#define sprite_buffer   (R->x_sb)
+#define base_w          (R->x_base_w)
+#define PlanA_firstcol  (R->x_PlanA_firstcol)
+#define PlanA_lastcol   (R->x_PlanA_lastcol)
+#define Window_firstcol (R->x_Window_firstcol)
+#define Window_lastcol  (R->x_Window_lastcol)
+#define ntwidth_x2      (R->x_ntwidth_x2)
+#define ntw_mask        (R->x_ntw_mask)
+#define nth_mask        (R->x_nth_mask)
+#define cfg_r3          (R->x_cfg_r3)
+#define cfg_r12         (R->x_cfg_r12)
+#define cfg_r16         (R->x_cfg_r16)
+#define cfg_r17         (R->x_cfg_r17)
+#define spr_gen         (R->x_spr_gen)
+#define spr_size        (R->x_spr_size)
+#define spr_n           (R->x_spr_n)
+#define spr_y0          (R->x_spr_y0)
+#define spr_sh          (R->x_spr_sh)
+#define spr_idx         (R->x_spr_idx)
 
 /* 2026-11-18 (GPLv3 section 5a) MegaDrive for TTGO VGA32: MD_OUT_WORD 1 = the conversion of the line to VGA
    pixels (end of gwenesis_vdp_render_line) reads the line buffer 4 dots per 32-bit load instead of one byte at a
@@ -117,13 +157,6 @@ int gwenesis_H32upscaler;
 int sprite_overflow;
 bool sprite_collision;
 
-// Window Plane and A plane spearation
-static int base_w;
-static int PlanA_firstcol;
-static int PlanA_lastcol;
-
-static int Window_firstcol;
-static int Window_lastcol;
 
 // 16 bits access to VRAM
 // #define FETCH16VRAM(A)  ({size_t addr = (A); (VRAM[addr+1]) | (VRAM[addr] << 8);})
@@ -331,7 +364,7 @@ void draw_pattern_fliph_sprite_over_planes(uint8_t *scr, uint32_t p, uint8_t att
 
 
 static inline __attribute__((always_inline)) void
-draw_pattern_nofliph_planeB(uint8_t *scr, uint32_t p, uint8_t attrs) {
+draw_pattern_nofliph_planeB(md_rctx_t *R, uint8_t *scr, uint32_t p, uint8_t attrs) {
 
   const uint8_t back = gwenesis_vdp_regs[7];
 
@@ -360,7 +393,7 @@ draw_pattern_nofliph_planeB(uint8_t *scr, uint32_t p, uint8_t attrs) {
 }
 
 static inline __attribute__((always_inline)) void
-draw_pattern_fliph_planeB(uint8_t *scr, uint32_t p, uint8_t attrs) {
+draw_pattern_fliph_planeB(md_rctx_t *R, uint8_t *scr, uint32_t p, uint8_t attrs) {
 
   const uint8_t back = gwenesis_vdp_regs[7];
   if (p == 0) {
@@ -525,7 +558,7 @@ void draw_pattern_sprite_over_planes(uint8_t *scr, uint16_t name, int paty) {
 }
 
 static inline __attribute__((always_inline))
-void draw_pattern_planeB(uint8_t *scr, uint16_t name, int paty) {
+void draw_pattern_planeB(md_rctx_t *R, uint8_t *scr, uint16_t name, int paty) {
  // uint16_t pat_addr = name  << 5; // * 32;
  // uint8_t pat_palette = BITS(name, 13, 2);
  // unsigned int is_pat_pri = name & 0x8000;
@@ -570,10 +603,10 @@ void draw_pattern_planeB(uint8_t *scr, uint16_t name, int paty) {
 
   // Horizontal flip ?
   if (name & 0x0800)
-    draw_pattern_fliph_planeB(scr, pattern, attrs);
+    draw_pattern_fliph_planeB(R, scr, pattern, attrs);
 
   else
-    draw_pattern_nofliph_planeB(scr, pattern, attrs);
+    draw_pattern_nofliph_planeB(R, scr, pattern, attrs);
 
 }
 
@@ -612,8 +645,6 @@ void draw_pattern_planeA(uint8_t *scr, uint16_t name, int paty) {
 
 }
 
-static  uint16_t ntwidth_x2;
-static  uint16_t ntw_mask, nth_mask;
 
 /* 2026-11-19 (GPLv3 section 5a) MegaDrive for TTGO VGA32: faster plane drawing, the same picture.
  * - plane B: the per-tile check of register 7 and, without column scrolling, the row of the name table are worked
@@ -699,7 +730,7 @@ void draw_tile_a_lut(uint8_t *scr, uint16_t name, int paty)
  ******************************************************************************/
 
 static inline __attribute__((always_inline))
-unsigned int get_hscroll_vram(int line)
+unsigned int get_hscroll_vram(md_rctx_t *R, int line)
 {
 
     int mode = REG11_HSCROLL_MODE;
@@ -731,7 +762,7 @@ unsigned int get_hscroll_vram(int line)
  ******************************************************************************/
  //__attribute__((optimize("unroll-loops")))
 static inline __attribute__((always_inline))
-void draw_line_b(int line)
+void draw_line_b(md_rctx_t *R, int line)
 {
   uint8_t *scr  = &render_buffer[PIX_OVERFLOW];
 
@@ -764,7 +795,7 @@ void draw_line_b(int line)
       }
     } else {
       while (scr < end) {
-        draw_pattern_planeB(scr, FETCH16VRAM(nt + col * 2), paty);
+        draw_pattern_planeB(R, scr, FETCH16VRAM(nt + col * 2), paty);
         col = (col + 1) & ntw_mask;
         scr += 8;
       }
@@ -782,7 +813,7 @@ void draw_line_b(int line)
     unsigned int nt = ntaddr + row * ntwidth_x2;
 
     if (lut) draw_tile_b_lut(scr, FETCH16VRAM(nt + col * 2), paty);
-    else draw_pattern_planeB(scr, FETCH16VRAM(nt + col * 2), paty);
+    else draw_pattern_planeB(R, scr, FETCH16VRAM(nt + col * 2), paty);
     col = (col + 1) & ntw_mask;
     scr += 8;
     numcell++;
@@ -799,7 +830,7 @@ void draw_line_b(int line)
  ******************************************************************************/
 //_attribute__((optimize("unroll-loops")))
 static inline __attribute__((always_inline))
-void draw_line_aw(int line) {
+void draw_line_aw(md_rctx_t *R, int line) {
 
   uint8_t *scr  = &render_buffer[PIX_OVERFLOW];
 
@@ -909,12 +940,8 @@ void draw_line_aw(int line) {
    again when SAT_CACHE (md_sat_gen) or the table size changes, so each line only compares the Y ranges. */
 extern volatile uint32_t md_sat_gen;
 volatile uint8_t md_sprite_nolimit = 0;
-static uint32_t spr_gen = 0;
-static int spr_size = -1, spr_n = 0;
-static int16_t spr_y0[80];
-static uint8_t spr_sh[80], spr_idx[80];
 
-static void spr_list_build(int table_size)
+static void spr_list_build(md_rctx_t *R, int table_size)
 {
   int sidx = 0, n = 0;
   for (int i = 0; (i < table_size) && sidx < table_size; ++i) {
@@ -934,7 +961,7 @@ static void spr_list_build(int table_size)
 }
 
 static inline __attribute__((always_inline))
-void draw_sprites_over_planes(int line)
+void draw_sprites_over_planes(md_rctx_t *R, int line)
 {
     uint8_t *scr;
 
@@ -957,7 +984,7 @@ void draw_sprites_over_planes(int line)
     {
         const uint32_t g = md_sat_gen;
         if (g != spr_gen || SPRITE_TABLE_SIZE != spr_size) {
-            spr_list_build(SPRITE_TABLE_SIZE);
+            spr_list_build(R, SPRITE_TABLE_SIZE);
             spr_gen = g;
             spr_size = SPRITE_TABLE_SIZE;
         }
@@ -1034,7 +1061,7 @@ void draw_sprites_over_planes(int line)
     }
 }
 static inline __attribute__((always_inline)) 
-void draw_sprites(int line)
+void draw_sprites(md_rctx_t *R, int line)
 {
   uint8_t *scr;
 
@@ -1148,9 +1175,8 @@ void draw_sprites(int line)
    from the ones they were made from (they were made once a frame here, so a change in the middle of the frame was
    lost: Burning Force moves the window name table and turns the window on at a raster split at the end of an
    area, and the old table, the score panel, was shown) */
-static uint8_t cfg_r3 = 0xFF, cfg_r12 = 0xFF, cfg_r16 = 0xFF, cfg_r17 = 0xFF;
 
-static void md_cfg_regs(uint8_t r3, uint8_t r12, uint8_t r16, uint8_t r17)
+static void md_cfg_regs(md_rctx_t *R, uint8_t r3, uint8_t r12, uint8_t r16, uint8_t r17)
 {
     cfg_r3 = r3; cfg_r12 = r12; cfg_r16 = r16; cfg_r17 = r17;
 
@@ -1211,7 +1237,10 @@ void gwenesis_vdp_render_config()
 #endif
     mode_h40 = REG12_MODE_H40;
     mode_pal = REG1_PAL;
-    md_cfg_regs(gwenesis_vdp_regs[3], gwenesis_vdp_regs[12], gwenesis_vdp_regs[16], gwenesis_vdp_regs[17]);
+    for (int k = 0; k < 2; k++) {
+      md_rctx_t *const R = &md_rctx[k];
+      md_cfg_regs(R, gwenesis_vdp_regs[3], gwenesis_vdp_regs[12], gwenesis_vdp_regs[16], gwenesis_vdp_regs[17]);
+    }
 }
 
 /******************************************************************************
@@ -1264,13 +1293,13 @@ int md_yofs = 8;
 
 /* 2026-11-17 (GPLv3 section 5a) MegaDrive for TTGO VGA32: gwenesis_vdp_render_line is in flash (it was in IRAM).
    It runs on the other core, whose cache is not shared with the 68000 and the ROM (PSRAM), and the IRAM is
-   given to the 68000 instead (2026-11-20: m68kops.c, M68K_IRAM). */
+   given to the 68000 instead (2026-12-03: the run loop of m68kcore). */
 
 static inline __attribute__((always_inline)) uint32_t md_quad(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
   return (uint32_t)c | ((uint32_t)d << 8) | ((uint32_t)a << 16) | ((uint32_t)b << 24);
 }
 
-unsigned gwenesis_vdp_render_ring_bytes(void) { return sizeof(md_line_state_t) * MD_RENDER_RING; }
+unsigned gwenesis_vdp_render_slot_bytes(void) { return sizeof(md_line_state_t); }
 void gwenesis_vdp_render_set_ring(void *mem) { md_ring = (md_line_state_t *)mem; }
 
 void gwenesis_vdp_render_capture(int line) { gwenesis_vdp_render_capture_slot(line, 0); }
@@ -1328,7 +1357,7 @@ static void im2_put8(uint8_t *scr, uint32_t p, uint16_t name, int kind)
   }
 }
 
-static void im2_plane(int line, unsigned int ntaddr, uint16_t hscroll, const uint16_t *vsram, int kind, int from, int to)
+static void im2_plane(md_rctx_t *R, int line, unsigned int ntaddr, uint16_t hscroll, const uint16_t *vsram, int kind, int from, int to)
 {
   uint8_t *const scr = &render_buffer[PIX_OVERFLOW];
   const unsigned int column_scrolling = gwenesis_vdp_regs[11] & 0x4;
@@ -1348,10 +1377,10 @@ static void im2_plane(int line, unsigned int ntaddr, uint16_t hscroll, const uin
   }
 }
 
-static void md_render_im2(int line)
+static void md_render_im2(md_rctx_t *R, int line)
 {
   uint8_t *const scr = &render_buffer[PIX_OVERFLOW];
-  im2_plane(line, REG4_NAMETABLE_B, md_cur->hscroll_b, &VSRAM[1], 0, 0, screen_width);
+  im2_plane(R, line, REG4_NAMETABLE_B, md_cur->hscroll_b, &VSRAM[1], 0, 0, screen_width);
   int a_first = PlanA_firstcol, a_last = PlanA_lastcol, w_first = Window_firstcol, w_last = Window_lastcol;
   const int wline = REG18_WINDOW_VPOS * 8;
   if ((gwenesis_vdp_regs[18] & 0x80) ? line >= wline : line < wline) {
@@ -1359,7 +1388,7 @@ static void md_render_im2(int line)
     w_first = 0;
     w_last = screen_width;
   }
-  if (a_first < a_last) im2_plane(line, REG2_NAMETABLE_A, md_cur->hscroll_a, &VSRAM[0], 1, a_first, a_last);
+  if (a_first < a_last) im2_plane(R, line, REG2_NAMETABLE_A, md_cur->hscroll_a, &VSRAM[0], 1, a_first, a_last);
   const int wd_x2 = (screen_width == 320 ? 128 : 64);
   unsigned int nt = base_w + (line >> 3) * wd_x2 + w_first / 4;
   for (int x = w_first; x < w_last; x += 8, nt += 2) {
@@ -1399,16 +1428,23 @@ static void md_render_im2(int line)
   }
 }
 
-static void md_render_line(int line);
-void gwenesis_vdp_render_line(int line) { md_cur = &md_ring[0]; md_render_line(line); }
-void gwenesis_vdp_render_slot(int slot) { md_cur = &md_ring[slot]; md_render_line(md_cur->line); }
 
-static void md_render_line(int line)
+static void md_render_line(md_rctx_t *R, int line);
+void gwenesis_vdp_render_line(int line) { md_rctx_t *const R = &md_rctx[0]; md_cur = &md_ring[0]; md_render_line(R, line); }
+void gwenesis_vdp_render_slot_ctx(int slot, int ctx)
+{
+  md_rctx_t *const R = &md_rctx[ctx];
+  md_cur = &md_ring[slot];
+  md_render_line(R, md_cur->line);
+}
+void gwenesis_vdp_render_slot(int slot) { gwenesis_vdp_render_slot_ctx(slot, 0); }
+
+static void md_render_line(md_rctx_t *R, int line)
 {
   mode_h40 = REG12_MODE_H40;
   if (gwenesis_vdp_regs[3] != cfg_r3 || gwenesis_vdp_regs[12] != cfg_r12 || gwenesis_vdp_regs[16] != cfg_r16 ||
       gwenesis_vdp_regs[17] != cfg_r17)
-    md_cfg_regs(gwenesis_vdp_regs[3], gwenesis_vdp_regs[12], gwenesis_vdp_regs[16], gwenesis_vdp_regs[17]);
+    md_cfg_regs(R, gwenesis_vdp_regs[3], gwenesis_vdp_regs[12], gwenesis_vdp_regs[16], gwenesis_vdp_regs[17]);
 
   const int im2 = BITS(gwenesis_vdp_regs[12], 1, 2) == 3;
 
@@ -1449,15 +1485,15 @@ static void md_render_line(int line)
     memset(ps, 0, 320);
 
   if (im2) {
-    md_render_im2(line);
+    md_render_im2(R, line);
   } else {
-    draw_line_b(line);
-    draw_line_aw(line);
+    draw_line_b(R, line);
+    draw_line_aw(R, line);
 
     if (MODE_SHI)
-      draw_sprites(line);
+      draw_sprites(R, line);
     else
-      draw_sprites_over_planes(line);
+      draw_sprites_over_planes(R, line);
   }
 
   uint32_t *d = row + xofs / 4;

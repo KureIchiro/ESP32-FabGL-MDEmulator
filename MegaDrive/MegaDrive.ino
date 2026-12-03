@@ -7,16 +7,13 @@
  *  - エミュレーションのコア: bzhxx 氏の Gwenesis(ソースのファイルは GPLv3 以降。出元: https://github.com/bzhxx/gwenesis)。
  *    Retro-Gamer(GPLv3)に入っていたものを使い、下の「変更」のとおり手を入れている
  *  - 68000 CPU コア: m68kcore(このシリーズのために 68000 の資料から新しく書いたもの。MIT ライセンス。m68kcore.c・
- *    m68kcore.h)。結果の基準は Karl Stenerud 氏の Musashi(MIT ライセンス。出元: https://github.com/kstenerud/Musashi)。
- *    比べる用に Musashi も入れてある(md_m68k.h の MD_M68K_CORE 0。68000 用に設定・生成して手を入れている:
- *    md_m68k.c・md_m68k.h。下の「変更」)
+ *    m68kcore.h)。結果の基準は Karl Stenerud 氏の Musashi(MIT ライセンス。出元: https://github.com/kstenerud/Musashi)
  *  - Z80 CPU コア: z80core(このシリーズのために新しく書いたもの。MIT ライセンス。z80core.c・z80core.h)
  *  - FM 音源: PC-88 版の YM2203/OPNA の FM(ym2203.cpp)を YM2612 として使う
  *  - グラフィック/オーディオエンジン: Fabrizio Di Vittorio 氏による FabGL(GPLv3)
  *
  * 【ライセンス】GPLv3(LICENSE)。Gwenesis・FabGL と同じく、このスケッチ全体を GPLv3 で配る
- *  (m68kcore・Musashi のファイル(m68k.h・m68kconf.h・m68kcpu.c/.h・m68kops.c/.h)・z80core は MIT ライセンスの表示を
- *  そのまま残す)。
+ *  (m68kcore・z80core は MIT ライセンスの表示をそのまま残す)。
  *
  * 【変更(GPLv3 第 5 条 a)】2026-11-12 Gwenesis を TTGO VGA32 用のスケッチにした。
  *  ・画面: VDP の 1 ラインを FabGL の VGA の行バッファへ直接書く(gwenesis_vdp_gfx.c の gwenesis_vdp_render_line)。
@@ -122,15 +119,21 @@
  *  ・縦が倍の解像度のインターレースのモード(448 ライン)を、1 ラインおき(1 フィールド)で描く(gwenesis_vdp_gfx.c。
  *    今までは何も描かなかった)。ソニック2のタイトルのあとの 2 人対戦のデモが真っ黒だった
  *  2026-12-01 変えた。
+ *  ・描画を 2 つのコアで分け合う(MD_RENDER_SHARE。既定 1): cpuTask はもう一方のコアの描画を待つところで、待つ代わりに
+ *    頼んだラインを描く。描画の作業用のバッファなどはコアごとに持つ(gwenesis_vdp_gfx.c の描画のコンテキスト)。
+ *    2026-12-02: ためるライン数 MD_RENDER_RING(32 → 64)と、いっぱいのときにまとめて描く MD_RENDER_BATCH を足した。
+ *    組み合わせは MD_RENDER_PLAN 1〜3 で選ぶ(2026-12-03 から既定 1 = RING 32・BATCH 8)
  *  ・68000 を自作の m68kcore(m68kcore.c / m68kcore.h、MIT。md_m68kcore.c がつなぎ)に替えた。結果は Musashi と同じ
  *    (PC で全命令と 21 本のゲームの画面・音を比べた)。速さの段階は m68kcore_config.h の MD_M68K_STEP(既定 2)。
- *    実機の 68000 の時間は Musashi より TF4 で約 18%、アウトランで約 25% 少ない。Musashi は md_m68k.h の
- *    MD_M68K_CORE 0 で戻せる(比べる用に残してある)
+ *    実機の 68000 の時間は Musashi より TF4 で約 18%、アウトランで約 25% 少ない
  *  ・FabGL の vgacontroller.cpp も差し替える(fabgl_patch。描画の関数を IRAM から出せるようにした。このスケッチは
  *    build_opt.h の -DFABGL_VGA_DRAW_ATTR= でフラッシュに置き、空いた IRAM を 68000 の命令の処理に使う)
  *  2026-11-30 直した。
  *  ・画面の表示が切られている間(reg1 bit6 = 0)は、ラインを背景色で塗る(gwenesis_vdp_gfx.c。実機と同じ)。今までは
  *    面とスプライトを描いていたので、アウトランなどの画面の切り替えで、VRAM を書き換えている途中の絵が 0.5 秒ほど出ていた
+ *  2026-12-03 変えた。
+ *  ・比べる用に残していた Musashi を外した(68000 は m68kcore だけ。m68k.h は Gwenesis が使う 68000 の関数の宣言だけにした)
+ *  ・計測のための表示(68000・Z80 の時間、描画の内訳など)を外した。SPEED の行だけ残す
  *
  * 【必要なファイル（SDカード）】
  *  /MD/ROM の .md / .gen / .bin / .smd : ROM(フォルダに分けてもよい)。起動すると一覧が出る
@@ -247,6 +250,26 @@ static volatile bool cpuStopped = false;
 static volatile bool frameReady = false;
 static bool renderOnCore1 = false;
 static volatile uint32_t renderQueued = 0, renderDone = 0;
+#ifndef MD_RENDER_SHARE
+#define MD_RENDER_SHARE 1
+#endif
+#ifndef MD_RENDER_PLAN
+#define MD_RENDER_PLAN 1
+#endif
+#ifndef MD_RENDER_RING
+#define MD_RENDER_RING (MD_RENDER_PLAN == 1 ? 32 : 64)
+#endif
+#ifndef MD_RENDER_BATCH
+#define MD_RENDER_BATCH (MD_RENDER_PLAN == 2 ? 1 : 8)
+#endif
+static_assert((MD_RENDER_RING & (MD_RENDER_RING - 1)) == 0, "MD_RENDER_RING: a power of 2");
+static_assert(MD_RENDER_BATCH >= 1 && MD_RENDER_BATCH <= MD_RENDER_RING, "MD_RENDER_BATCH: 1 to MD_RENDER_RING");
+#if MD_RENDER_SHARE
+static volatile uint32_t renderNext = 0;
+static volatile uint32_t renderBusyLine = 0;
+static volatile bool renderBusy = false;
+static portMUX_TYPE renderMux = portMUX_INITIALIZER_UNLOCKED;
+#endif
 static void renderService();
 static uint8_t *vpRows[MD_SCREEN_H];
 
@@ -708,6 +731,72 @@ static inline uint32_t ccountNow() {
   return c;
 }
 
+#if MD_RENDER_SHARE
+static inline bool renderTake(uint32_t *line, bool other) {
+  if (renderNext == renderQueued) return false;
+  bool ok;
+  portENTER_CRITICAL(&renderMux);
+  const uint32_t c = renderNext;
+  ok = c != renderQueued;
+  if (ok) {
+    if (other) { renderBusyLine = c; renderBusy = true; }
+    renderNext = c + 1;
+    *line = c;
+  }
+  portEXIT_CRITICAL(&renderMux);
+  return ok;
+}
+
+static inline bool renderHelp() {
+  uint32_t c;
+  if (!renderTake(&c, false)) return false;
+  gwenesis_vdp_render_slot_ctx((int)(c % MD_RENDER_RING), 1);
+  return true;
+}
+
+static inline bool renderSlotFree(uint32_t q) {
+  uint32_t oldest = renderNext;
+  if (renderBusy) {
+    const uint32_t b = renderBusyLine;
+    if ((int32_t)(b - oldest) < 0) oldest = b;
+  }
+  return q - oldest < MD_RENDER_RING;
+}
+
+static void renderWaitAll() {
+  for (;;) {
+    if (renderHelp()) continue;
+    if (renderNext == renderQueued && !renderBusy) return;
+  }
+}
+
+static void renderWaitSlot(uint32_t q) {
+  while (!renderSlotFree(q + (MD_RENDER_BATCH - 1))) renderHelp();
+}
+
+static inline void renderWait() {
+  renderWaitAll();
+}
+
+static inline void renderLine(int line) {
+  if (renderOnCore1) {
+    const uint32_t q = renderQueued;
+    if (!renderSlotFree(q)) renderWaitSlot(q);
+    gwenesis_vdp_render_capture_slot(line, (int)(q % MD_RENDER_RING));
+    renderQueued = q + 1;
+  } else {
+    gwenesis_vdp_render_capture(line);
+    gwenesis_vdp_render_line(line);
+  }
+}
+
+static void renderService() {
+  uint32_t c;
+  if (!renderTake(&c, true)) return;
+  gwenesis_vdp_render_slot_ctx((int)(c % MD_RENDER_RING), 0);
+  renderBusy = false;
+}
+#else
 static inline void renderWait() {
   while (renderDone != renderQueued) {}
 }
@@ -730,6 +819,7 @@ static void renderService() {
   gwenesis_vdp_render_slot(d % MD_RENDER_RING);
   renderDone = d + 1;
 }
+#endif
 
 extern "C" const uint8_t *md_state_save(size_t *len);
 extern "C" uint8_t *md_state_buffer(size_t *cap);
@@ -1026,17 +1116,8 @@ void setup() {
 
   VRAM = allocFast(0x10000, 16 * 1024, "VRAM");
   ZRAM = allocFast(0x2000, 16 * 1024, "Z80 RAM");
-  {
-    const size_t n = md_m68k_disp_bytes();
-    void *p = nullptr;
-    if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) >= n + 64 &&
-        heap_caps_get_free_size(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) >= n + 16 * 1024)
-      p = heap_caps_malloc(n, MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL);
-    md_m68k_disp_set(p);
-    Serial.printf("68000 dispatch: %u bytes in %s\n", (unsigned)n, p ? "internal RAM" : "flash");
-  }
   M68K_RAM = allocFast(0x10000, 40 * 1024, "68000 RAM");
-  uint8_t *ring = allocFast(gwenesis_vdp_render_ring_bytes(), 16 * 1024, "render ring");
+  uint8_t *ring = allocFast(gwenesis_vdp_render_slot_bytes() * MD_RENDER_RING, 16 * 1024, "render ring");
   if (!VRAM || !ZRAM || !M68K_RAM || !ring) haltMessage("MEMORY ALLOCATION FAILED", nullptr);
   gwenesis_vdp_render_set_ring(ring);
   memset(VRAM, 0, 0x10000);

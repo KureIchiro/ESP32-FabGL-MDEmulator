@@ -143,14 +143,15 @@ void gwenesis_vdp_set_buffers(unsigned char *screen_buffer, unsigned char *scale
 void gwenesis_vdp_set_buffer(unsigned short *ptr_screen_buffer);
 void gwenesis_vdp_render_capture(int line);
 void gwenesis_vdp_render_line(int line);
-/* 2026-11-18 (GPLv3 section 5a) MegaDrive for TTGO VGA32: up to MD_RENDER_RING line states can wait for the other
-   core. The sketch gives the memory (gwenesis_vdp_render_ring_bytes() bytes); capture_slot(line, slot) copies the
-   state of a line into a slot, render_slot(slot) draws it (the two calls above use slot 0) */
-#define MD_RENDER_RING 32
-unsigned gwenesis_vdp_render_ring_bytes(void);
+/* 2026-11-18 (GPLv3 section 5a) MegaDrive for TTGO VGA32: line states can wait for the other core in a ring of slots.
+   The sketch gives the memory (gwenesis_vdp_render_slot_bytes() bytes per slot; 2026-12-02: the number of slots is
+   the sketch's MD_RENDER_RING); capture_slot(line, slot) copies the state of a line into a slot, render_slot(slot)
+   draws it (the two calls above use slot 0) */
+unsigned gwenesis_vdp_render_slot_bytes(void);
 void gwenesis_vdp_render_set_ring(void *mem);
 void gwenesis_vdp_render_capture_slot(int line, int slot);
 void gwenesis_vdp_render_slot(int slot);
+void gwenesis_vdp_render_slot_ctx(int slot, int ctx);
 
 void gwenesis_vdp_render_config();
 
