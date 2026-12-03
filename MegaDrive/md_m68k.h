@@ -1,6 +1,6 @@
 /* ============================================================================
  *  md_m68k.h - 2026-11-20 MegaDrive for TTGO VGA32: the Mega Drive side of the 68000 core.
- *  Included at the end of m68k.h. 2026-12-03: m68kcore only (md_m68kcore.c; Musashi taken out).
+ *  Included at the end of m68k.h. 2026-12-03: m68kcore only (md_m68kcore.c).
  *   - ROM (byte-swapped words) and 68000 RAM, read / written by the bus functions without a call
  *   - Gwenesis counts time in master clocks (68000 clock x 7): m68k.cycles, m68k_run(), m68k_cycles_master()
  *   - the wait-loop fast-forward (MD_WAITSKIP, md_m68kcore.c)

@@ -11,7 +11,7 @@ Technical notes (how it runs, build switches) are in `TECHNICAL.md`.
 ## Credits & License
 
 - **Emulation core**: Gwenesis by bzhxx (https://github.com/bzhxx/gwenesis; GPLv3 or later), as included in Retro-Gamer (GPLv3). Modified as listed in the header of `MegaDrive.ino`.
-- **68000 CPU core**: m68kcore, written for this collection (MIT License, Copyright Kure Ichiro). Its results follow Musashi by Karl Stenerud (MIT License, https://github.com/kstenerud/Musashi).
+- **68000 CPU core**: m68kcore, written for this collection (MIT License, Copyright Kure Ichiro).
 - **Z80 CPU core**: z80core, written for this collection (MIT License, Copyright Kure Ichiro).
 - **FM sound**: the YM2203/OPNA FM code of the PC-8801 emulator in this collection, used as the YM2612.
 - **Graphics/audio engine**: FabGL by Fabrizio Di Vittorio (GPLv3).
@@ -67,7 +67,7 @@ LILYGO TTGO VGA32(ESP32 + FabGL)用のメガドライブ / GENESIS のエミュ�
 ## クレジットとライセンス
 
 - **エミュレーションのコア**: bzhxx さんの Gwenesis(https://github.com/bzhxx/gwenesis。GPLv3 以降)。Retro-Gamer(GPLv3)に入っていたものを使い、`MegaDrive.ino` の先頭に書いたとおりに変えています。
-- **68000 CPU コア**: m68kcore。このシリーズのために書いたものです(MIT ライセンス、Copyright Kure Ichiro)。結果は Karl Stenerud さんの Musashi(MIT ライセンス、https://github.com/kstenerud/Musashi)に合わせています。
+- **68000 CPU コア**: m68kcore。このシリーズのために書いたものです(MIT ライセンス、Copyright Kure Ichiro)。
 - **Z80 CPU コア**: z80core。このシリーズのために書いたものです(MIT ライセンス、Copyright Kure Ichiro)。
 - **FM 音源**: このシリーズの PC-8801 版の YM2203/OPNA の FM を YM2612 として使っています。
 - **グラフィック/オーディオエンジン**: Fabrizio Di Vittorio さんの FabGL(GPLv3)。

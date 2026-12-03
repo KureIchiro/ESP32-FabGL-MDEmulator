@@ -1,11 +1,11 @@
 /* ============================================================================
  *  md_m68kcore.c - 2026-11-27 MegaDrive for TTGO VGA32: the Mega Drive side of the m68kcore 68000 core
- *  (2026-12-03: the only 68000 core; Musashi and md_m68k.c were taken out)
+ *  (2026-12-03: the only 68000 core)
  *   - m68k_run(): Gwenesis runs the 68000 up to a time in master clocks (68000 clock x 7)
  *   - the memory map: ROM and 68000 RAM as pages, everything else through the Gwenesis bus functions
  *   - interrupt level bits added for the H-INT (m68k_update_irq)
  *   - the wait-loop fast-forward (MD_WAITSKIP, the m68kcore branch hook)
- *   - save / load of the CPU state (gwenesis_savestate; the same keys as the Musashi version had)
+ *   - save / load of the CPU state (gwenesis_savestate)
  *  GPLv3 (part of this sketch, LICENSE). m68kcore.c / m68kcore.h are under the MIT license.
  * ============================================================================ */
 #include "m68k.h"

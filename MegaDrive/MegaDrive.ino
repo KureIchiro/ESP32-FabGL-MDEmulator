@@ -7,7 +7,7 @@
  *  - エミュレーションのコア: bzhxx 氏の Gwenesis(ソースのファイルは GPLv3 以降。出元: https://github.com/bzhxx/gwenesis)。
  *    Retro-Gamer(GPLv3)に入っていたものを使い、下の「変更」のとおり手を入れている
  *  - 68000 CPU コア: m68kcore(このシリーズのために 68000 の資料から新しく書いたもの。MIT ライセンス。m68kcore.c・
- *    m68kcore.h)。結果の基準は Karl Stenerud 氏の Musashi(MIT ライセンス。出元: https://github.com/kstenerud/Musashi)
+ *    m68kcore.h)
  *  - Z80 CPU コア: z80core(このシリーズのために新しく書いたもの。MIT ライセンス。z80core.c・z80core.h)
  *  - FM 音源: PC-88 版の YM2203/OPNA の FM(ym2203.cpp)を YM2612 として使う
  *  - グラフィック/オーディオエンジン: Fabrizio Di Vittorio 氏による FabGL(GPLv3)
@@ -40,9 +40,7 @@
  *  2026-11-17 速くした。
  *  ・Z80 が Z80 の RAM(0000h〜3FFFh)を読み書きするときは、関数を呼ばずにその場で(2026-11-20 から z80core の 8KB ページ)
  *  ・IRAM の割り振り: 描画(gwenesis_vdp_render_line)と音の合成(mdSoundFill・ym2203Generate)はもう一方のコアだけが
- *    使うのでフラッシュに置き、空いた分によく使う 68000 の命令(160 個。M68K_IRAM。2026-11-20 から m68kops.c)を置く
- *  ・68000 の待ちループの早送り(m68k_waitskip。MD_WAITSKIP。2026-11-20 から md_m68k.c): VDP の状態や RAM を読んで待つだけの
- *    短いループは、1 ラインの区切りまで結果が変わらないので、区切りの 1 周前まで飛ばす(飛ばさないときと同じ動き)
+ *    使うのでフラッシュに置く
  *  2026-11-18 速くした。
  *  ・描画をもう一方のコアに頼むラインの状態を 32 ライン分ためられるようにした(gwenesis_vdp_gfx.c の md_ring)。
  *    cpuTask は 1 ラインずつ描き終わりを待たず、待つのはいっぱいのときと帰線期間に入る前だけ
@@ -72,14 +70,9 @@
  *  ・ウィンドウを下側に出す設定(レジスタ 18 の bit7)で、境目のライン(VPOS×8)がウィンドウにならずプレーン A を
  *    出していた(VPOS 0 だと画面のいちばん上のライン。gwenesis_vdp_gfx.c)
  *  2026-11-20 Shift+F8 でスプライトの横の枚数制限を外せるようにした(MSX・マークIII 版と同じキー。既定は制限あり)
- *  2026-11-20 68000 のコアを Musashi(MIT ライセンス)の今の版に替えた。Gwenesis に入っていたもの(Musashi 3.32 を
- *    Genesis Plus GX 用に変えたもの)は非商用の条件付きで、GPLv3 のこのスケッチと一緒に配れないため。
- *  ・m68kmake で作った命令の処理(m68kops.c)のうち 68000 が使うものだけを残し、命令の表とサイクル数の表は PC で
- *    作って定数にした(フラッシュに置く。make_md_m68k.py)。68000 だけなので、CPU の種類・アドレスのマスク・
- *    サイクル数の表を定数にした(MD_M68K_CONST)。FPU・PMMU・バスエラーのコードは入れない
- *  ・ROM と 68000 の RAM の読み書き、命令の読み込みは関数を呼ばずにその場で(md_m68k.h)
- *  ・時間はマスタークロック(68000 の 7 倍)で数える(md_m68k.c の m68k_run・m68k_cycles_master)
- *  ・よく使う命令 160 個の IRAM 配置と、待ちループの早送り(MD_WAITSKIP)はそのまま移した
+ *  ・68000 の ROM と RAM の読み書きは m68kcore のメモリページで行い、ほかの領域は Gwenesis のバス関数へ渡す
+ *  ・時間はマスタークロック(68000 の 7 倍)で数える
+ *  ・待ちループの早送り(MD_WAITSKIP)を使う
  *  2026-11-20 Z80 のコアを z80core(このシリーズのために Z80 の資料から新しく書いたもの。MIT ライセンス)に替えた。
  *    Marat Fayzullin 氏のコアは商用の配布を禁じていて、GPLv3 のこのスケッチと一緒に配れないため。
  *  ・命令を読む・Z80 の RAM の読み書きは 8KB ごとのページで(Z80 の RAM 0000h〜3FFFh)、ほかは z80inst.c の
@@ -105,12 +98,6 @@
  *  2026-11-26 直した。
  *  ・MD_HINT_EARLY の既定を 0 に戻した(H 割り込みを表示したラインのあとで数える。Gwenesis・Genesis Plus GX と同じ)。
  *    1 では H 割り込みが 1 ライン早く、アウトランの空に道路が重なり、パノラマコットンのゲーム中の空に縦の帯が出ていた
- *  ・68000 を速くする第 1 段(動きは同じ。md_m68k.h のスイッチで前の作りに戻せる)
- *    - IRAM に置く命令の処理を、14 本のゲームで数えた実行回数から選び直した(MD_M68K_IRAM_SET。IRAM の量は同じ。
- *      IRAM で動く命令の割合 72% → 93%)
- *    - 命令の処理が自分のクロック数を返し、実行ループはフラッシュの 64KB のクロック数の表を読まない(MD_M68K_OPCYC)
- *  ・68000 を速くする第 1.5 段: 命令の振り分けを 2 段の表(約 21KB)にして、起動時に内部 RAM へ写す(MD_M68K_DISP)。
- *    フラッシュの 256KB の表を命令ごとに読まない。内部 RAM は VRAM → Z80 の RAM → この表 → 68000 の RAM の順に取る
  *  2026-11-27 直した。
  *  ・H 割り込みを各ラインに入るときに数える形に戻し(MD_HINT_EARLY 1)、ラインを描く状態はそのラインの 68000 を
  *    動かす前に写す(MD_CAPTURE_EARLY)。マーベルランドの話の場面で下の文字が出なかった。アウトラン・コットンは崩れない
@@ -123,16 +110,14 @@
  *    頼んだラインを描く。描画の作業用のバッファなどはコアごとに持つ(gwenesis_vdp_gfx.c の描画のコンテキスト)。
  *    2026-12-02: ためるライン数 MD_RENDER_RING(32 → 64)と、いっぱいのときにまとめて描く MD_RENDER_BATCH を足した。
  *    組み合わせは MD_RENDER_PLAN 1〜3 で選ぶ(2026-12-03 から既定 1 = RING 32・BATCH 8)
- *  ・68000 を自作の m68kcore(m68kcore.c / m68kcore.h、MIT。md_m68kcore.c がつなぎ)に替えた。結果は Musashi と同じ
- *    (PC で全命令と 21 本のゲームの画面・音を比べた)。速さの段階は m68kcore_config.h の MD_M68K_STEP(既定 2)。
- *    実機の 68000 の時間は Musashi より TF4 で約 18%、アウトランで約 25% 少ない
+ *  ・68000 を自作の m68kcore(m68kcore.c / m68kcore.h、MIT。md_m68kcore.c がつなぎ)に替えた。
+ *    速さの段階は m68kcore_config.h の MD_M68K_STEP(既定 2)
  *  ・FabGL の vgacontroller.cpp も差し替える(fabgl_patch。描画の関数を IRAM から出せるようにした。このスケッチは
  *    build_opt.h の -DFABGL_VGA_DRAW_ATTR= でフラッシュに置き、空いた IRAM を 68000 の命令の処理に使う)
  *  2026-11-30 直した。
  *  ・画面の表示が切られている間(reg1 bit6 = 0)は、ラインを背景色で塗る(gwenesis_vdp_gfx.c。実機と同じ)。今までは
  *    面とスプライトを描いていたので、アウトランなどの画面の切り替えで、VRAM を書き換えている途中の絵が 0.5 秒ほど出ていた
  *  2026-12-03 変えた。
- *  ・比べる用に残していた Musashi を外した(68000 は m68kcore だけ。m68k.h は Gwenesis が使う 68000 の関数の宣言だけにした)
  *  ・計測のための表示(68000・Z80 の時間、描画の内訳など)を外した。SPEED の行だけ残す
  *
  * 【必要なファイル（SDカード）】
@@ -191,10 +176,10 @@ extern "C" {
 #define MD_ROM_MAX (4u * 1024 * 1024)
 
 // TTGO VGA32
-#define SD_SCLK 14
-#define SD_MISO 2
-#define SD_MOSI 12
-#define SD_CS   13
+// #define SD_SCLK 14
+// #define SD_MISO 2
+// #define SD_MOSI 12
+// #define SD_CS   13
 
 // ORANGE ESPer
 // #define SD_SCLK 14
@@ -203,10 +188,10 @@ extern "C" {
 // #define SD_CS   13
 
 // Switch Science FabGL
-// #define SD_SCLK 14
-// #define SD_MISO 35
-// #define SD_MOSI 2
-// #define SD_CS   13
+#define SD_SCLK 14
+#define SD_MISO 35
+#define SD_MOSI 2
+#define SD_CS   13
 
 #define MD_SCREEN_W 320
 #define MD_SCREEN_H 240

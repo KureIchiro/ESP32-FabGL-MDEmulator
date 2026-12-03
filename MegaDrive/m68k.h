@@ -1,6 +1,6 @@
 /* ============================================================================
  *  m68k.h - 2026-12-03 (GPLv3 section 5a) MegaDrive for TTGO VGA32: the 68000 functions the Gwenesis files use,
- *  in place of Musashi's m68k.h. md_m68kcore.c gives them with m68kcore (m68kcore.c / m68kcore.h, MIT);
+ *  md_m68kcore.c gives them with m68kcore (m68kcore.c / m68kcore.h, MIT);
  *  the bus functions (m68k_read_memory_* / m68k_write_memory_*) are in gwenesis_bus.c.
  *  GPLv3 (part of this sketch, LICENSE).
  * ============================================================================ */
