@@ -15,7 +15,9 @@
  *  DEALINGS IN THE SOFTWARE.
  *
  *  Written from the 68000 documentation (Motorola's M68000 family programmer's reference manual and user's
- *  manual).
+ *  manual). The results (flags, including the undefined ones, and the clock counts) follow Musashi by Karl
+ *  Stenerud (MIT), used as the reference in the tests; the list of valid opcodes and their base clocks come from
+ *  Musashi's opcode table. No Musashi code is used.
  *
  *  Made for small hosts: one interpreter loop with the program counter (a host pointer), the cycle counter and
  *  the opcode in local variables, dispatch through a two-level table of label offsets (computed goto), memory
@@ -29,7 +31,7 @@
  *    m68kcore_init(&c); set c.rmap[] / c.wmap[] and the callbacks; m68kcore_reset(&c);
  *    used = m68kcore_run(&c, cycles);   runs instructions until the cycles are used (returns the cycles used)
  *    m68kcore_set_irq(&c, level);       the interrupt level input (0-7). Checked when m68kcore_run starts and
- *                                       when the program changes the status register
+ *                                       when the program changes the status register (as Musashi does)
  *  Inside a callback c->cycles holds the cycles left; a callback may lower it (0 ends m68kcore_run after the
  *  current instruction). The host must be little endian (ESP32, x86, ARM).
  * ============================================================================ */

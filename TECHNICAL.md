@@ -21,7 +21,7 @@
 
 ## Controller and saves
 
-- The Serial1 adapter sends one byte at a time (0 = pressed; bits 0–3 = up/down/left/right, bits 4–6 = buttons 1–3, bit 7 = button 4).
+- The Serial1 adapter sends one byte at a time (0 = pressed; bits 0–3 = up/down/left/right, bits 4–6 = buttons 1–3, bit 7 = button 4). Player 2 is read in the same format from Serial2 (RX = GPIO34, `JOY2_RX`; -1 = pin not used). GPIO34 has no internal pull-up. The ports that are read are chosen with the boot menu item Joystick (NVS key `pad`, shared with the PC Engine: bit 0 = 1P, bit 1 = 2P, default 1P); a port that is not in use is drained and reads as released.
 - States: `/MD/SAVE/<ROM name>_<slot>.sta`; the sound restarts from the next note after a load. Battery backup RAM (declared in the ROM header): `/MD/SAVE/<ROM name>.srm`, saved 2 seconds after the game writes it (not the switched backup RAM of ROMs over 2 MB). Button layout: `/MD/PAD.CFG`.
 - PAL (50 Hz) games run at the NTSC frame rate.
 
@@ -54,7 +54,7 @@ At the top of `md_m68k.h` (MD_WAITSKIP), `m68kcore_config.h` (MD_M68K_STEP: the 
 
 ## コントローラとセーブ
 
-- Serial1 のアダプタからは 1 バイトずつ届きます(0 = 押下。bit0〜3 = 上下左右、bit4〜6 = ボタン 1〜3、bit7 = ボタン 4)。
+- Serial1 のアダプタからは 1 バイトずつ届きます(0 = 押下。bit0〜3 = 上下左右、bit4〜6 = ボタン 1〜3、bit7 = ボタン 4)。2P は同じ形を Serial2(RX = GPIO34、`JOY2_RX`。-1 = ピンを使わない)で受けます。GPIO34 には内部のプルアップがありません。読むポートは起動メニューの Joystick で選びます(NVS のキー `pad`。PC エンジン版と共通。bit0 = 1P、bit1 = 2P、既定 1P)。使わないポートは届いたデータを捨てて「押していない」にします。
 - ステート: `/MD/SAVE/<ROM の名前>_<スロット>.sta`。読み込んだあとの音は次の音から鳴ります。バッテリーバックアップ RAM(ROM のヘッダに書いてあるもの): `/MD/SAVE/<ROM の名前>.srm`。ゲームが書き換えてから 2 秒後に保存します(2MB を超える ROM の切り替え式のものは除く)。ボタンの配置: `/MD/PAD.CFG`。
 - PAL(50Hz)のソフトも NTSC のフレームの速さで動きます。
 
